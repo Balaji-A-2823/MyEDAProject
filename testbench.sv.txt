@@ -1,0 +1,114 @@
+`timescale 1ns/1ps
+module tb_alu8;
+    reg [7:0] a, b;
+    reg [2:0] op;
+    wire [7:0] result;
+    wire zero, carry, overflow;
+
+    integer i;
+    integer errcount;
+
+    // Instantiate ALU
+    alu8 UUT(.a(a), .b(b), .op(op), .result(result), .zero(zero), .carry(carry), .overflow(overflow));
+
+    // VCD waveform dump (cleaned)
+    initial begin
+        $dumpfile("dump.vcd");
+
+        // Dump top-level signals
+        $dumpvars(0, tb_alu8);
+
+        // Dump ALU internals recursively (includes ripple adder and full adders)
+        $dumpvars(1, UUT);
+    end
+
+    // Test sequence
+    initial begin
+        $display("Starting ALU testbench...");
+        errcount = 0;
+
+        for (i=0; i<50; i=i+1) begin
+            a = $random & 8'hFF;   // mask to 8-bit
+            b = $random & 8'hFF;
+
+            op = 3'b000; #20; check_and(a,b);
+            op = 3'b001; #20; check_or(a,b);
+            op = 3'b010; #20; check_add(a,b);
+            op = 3'b011; #20; check_sub(a,b);
+            op = 3'b100; #20; check_xor(a,b);
+            op = 3'b101; #20; check_slt(a,b);
+        end
+
+        if (errcount == 0)
+            $display("ALL TESTS PASSED");
+        else
+            $display("FAILED: %0d errors", errcount);
+
+        $finish;
+    end
+
+    // Task definitions
+    task check_and(input [7:0] ra, input [7:0] rb);
+        if (result !== (ra & rb)) begin
+            $display("AND mismatch: a=%0h b=%0h got=%0h exp=%0h", ra, rb, result, (ra & rb));
+            errcount++;
+        end
+    endtask
+
+    task check_or(input [7:0] ra, input [7:0] rb);
+        if (result !== (ra | rb)) begin
+            $display("OR mismatch: a=%0h b=%0h got=%0h exp=%0h", ra, rb, result, (ra | rb));
+            errcount++;
+        end
+    endtask
+
+    task check_xor(input [7:0] ra, input [7:0] rb);
+        if (result !== (ra ^ rb)) begin
+            $display("XOR mismatch: a=%0h b=%0h got=%0h exp=%0h", ra, rb, result, (ra ^ rb));
+            errcount++;
+        end
+    endtask
+
+    task check_add(input [7:0] ra, input [7:0] rb);
+        reg [8:0] expected;
+        begin
+            expected = {1'b0, ra} + {1'b0, rb};
+            if (result !== expected[7:0]) begin
+                $display("ADD mismatch: a=%0h b=%0h got=%0h exp=%0h", ra, rb, result, expected[7:0]);
+                errcount++;
+            end
+            if (carry !== expected[8]) begin
+                $display("ADD carry mismatch: a=%0h b=%0h got_carry=%0b exp_carry=%0b", ra, rb, carry, expected[8]);
+                errcount++;
+            end
+        end
+    endtask
+
+    task check_sub(input [7:0] ra, input [7:0] rb);
+        reg [8:0] expected;
+        begin
+            expected = {1'b0, ra} + {1'b0, ~rb} + 9'b1; // two's complement
+            if (result !== expected[7:0]) begin
+                $display("SUB mismatch: a=%0h b=%0h got=%0h exp=%0h", ra, rb, result, expected[7:0]);
+                errcount++;
+            end
+            if (carry !== expected[8]) begin
+                $display("SUB carry mismatch: a=%0h b=%0h got_carry=%0b exp_carry=%0b", ra, rb, carry, expected[8]);
+                errcount++;
+            end
+        end
+    endtask
+
+    task check_slt(input [7:0] ra, input [7:0] rb);
+        reg signed [7:0] sa, sb;
+        reg expected;
+        begin
+            sa = ra; sb = rb;
+            expected = (sa < sb);
+            if (result[0] !== expected) begin
+                $display("SLT mismatch: a=%0d b=%0d got=%0h exp=%0h", sa, sb, result, {7'b0, expected});
+                errcount++;
+            end
+        end
+    endtask
+endmodule
